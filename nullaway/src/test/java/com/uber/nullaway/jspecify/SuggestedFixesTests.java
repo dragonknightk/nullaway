@@ -110,4 +110,45 @@ public class SuggestedFixesTests {
             """)
         .doTest();
   }
+
+  @Test
+  public void suggestSuppressionForMethodTypeVariableBoundOverrideMismatch() {
+    makeTestHelper()
+        .addInputLines(
+            "Test.java",
+            """
+            package com.uber;
+            import org.jspecify.annotations.NullMarked;
+            import org.jspecify.annotations.Nullable;
+            @NullMarked
+            class Test {
+              interface Base {
+                <T extends @Nullable Object> void m(T t);
+              }
+              static class Impl implements Base {
+                @Override
+                public <T> void m(T t) {}
+              }
+            }
+            """)
+        .addOutputLines(
+            "out/Test.java",
+            """
+            package com.uber;
+            import org.jspecify.annotations.NullMarked;
+            import org.jspecify.annotations.Nullable;
+            @NullMarked
+            class Test {
+              interface Base {
+                <T extends @Nullable Object> void m(T t);
+              }
+              static class Impl implements Base {
+                @SuppressWarnings("NullAway")
+                @Override
+                public <T> void m(T t) {}
+              }
+            }
+            """)
+        .doTest();
+  }
 }

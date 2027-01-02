@@ -3282,9 +3282,10 @@ public final class GenericsChecks {
                 ASTHelpers.enclosingClass(overriddenMethod),
                 overriddenMethod.name,
                 overriddenBound));
+    VisitorState errorState = state.withPath(new TreePath(state.getPath(), errorTree));
     state.reportMatch(
         errorBuilder.createErrorDescription(
-            errorMessage, analysis.buildDescription(errorTree), state, null));
+            errorMessage, analysis.buildDescription(errorTree), errorState, null));
   }
 
   /**

@@ -47,6 +47,7 @@ import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.ModifiersTree;
 import com.sun.source.tree.Tree;
+import com.sun.source.tree.TypeParameterTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreePath;
 import com.sun.tools.javac.code.Symbol;
@@ -368,7 +369,8 @@ public class ErrorBuilder {
   private static boolean canHaveSuppressWarningsAnnotation(Tree tree) {
     return tree instanceof MethodTree
         || (tree instanceof ClassTree classTree && classTree.getSimpleName().length() != 0)
-        || tree instanceof VariableTree;
+        || tree instanceof VariableTree
+        || tree instanceof TypeParameterTree;
   }
 
   /**
@@ -514,8 +516,11 @@ public class ErrorBuilder {
     if (path == null) {
       return null;
     }
+    // Skip TypeParameterTree: @SuppressWarnings on type parameters requires JDK 19+, and
+    // addSuppressWarningsFix only handles declarations with ModifiersTree.
     return StreamSupport.stream(path.spliterator(), false)
-        .filter(ErrorBuilder::canHaveSuppressWarningsAnnotation)
+        .filter(
+            tree -> canHaveSuppressWarningsAnnotation(tree) && !(tree instanceof TypeParameterTree))
         .findFirst()
         .orElse(null);
   }

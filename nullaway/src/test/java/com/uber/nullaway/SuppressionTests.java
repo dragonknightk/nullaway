@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import org.junit.Assume;
 import org.junit.Test;
 
 public class SuppressionTests extends NullAwayTestsBase {
@@ -384,6 +385,152 @@ public class SuppressionTests extends NullAwayTestsBase {
                 // BUG: Diagnostic contains: incompatible nullability in type argument for E of List
                 List<String> assigned = value;
               }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void wrongOverrideMethodTypeParameterBoundSuppression() {
+    // @SuppressWarnings on type parameters requires JDK 19+ (JDK-8280745).
+    Assume.assumeTrue(Runtime.version().feature() >= 19);
+    makeTestHelperWithArgs(
+            JSpecifyJavacConfig.withJSpecifyModeArgs(
+                List.of("-XepOpt:NullAway:OnlyNullMarked=true")))
+        .addSourceLines(
+            "Test.java",
+            """
+            import org.jspecify.annotations.NullMarked;
+            import org.jspecify.annotations.Nullable;
+
+            @NullMarked
+            class Test {
+              interface Base {
+                <T extends @Nullable Object> void nullableBound(T t);
+
+                <T> void nonNullBound(T t);
+
+                <T extends @Nullable Object, U extends @Nullable Object> void twoParams(T t, U u);
+              }
+
+              static class OnTypeParameter implements Base {
+                @Override
+                public <@SuppressWarnings("NullAway") T> void nullableBound(T t) {
+                  // Suppression on T does not suppress warnings in the method body.
+                  Object o = null;
+                  // BUG: Diagnostic contains: dereferenced expression 'o' is @Nullable
+                  o.toString();
+                }
+
+                @Override
+                public <@SuppressWarnings("NullAway") T extends @Nullable Object> void nonNullBound(
+                    T t) {}
+
+                @Override
+                public <
+                        @SuppressWarnings("NullAway") T,
+                        // BUG: Diagnostic contains: Method type variable U has a non-null upper bound
+                        U>
+                    void twoParams(T t, U u) {}
+              }
+
+              static class SuppressSecondOnly implements Base {
+                @Override
+                public <@SuppressWarnings({"unchecked", "NullAway"}) T> void nullableBound(T t) {}
+
+                @Override
+                // BUG: Diagnostic contains: Method type variable T has a @Nullable upper bound
+                public <@SuppressWarnings("unchecked") T extends @Nullable Object> void nonNullBound(
+                    T t) {}
+
+                @Override
+                public <
+                        // BUG: Diagnostic contains: Method type variable T has a non-null upper bound
+                        T,
+                        @SuppressWarnings("NullAway") U>
+                    void twoParams(T t, U u) {}
+              }
+
+              static class OnMethod implements Base {
+                @Override
+                @SuppressWarnings("NullAway")
+                public <T> void nullableBound(T t) {}
+
+                @Override
+                @SuppressWarnings("NullAway")
+                public <T extends @Nullable Object> void nonNullBound(T t) {}
+
+                @Override
+                @SuppressWarnings("NullAway")
+                public <T, U> void twoParams(T t, U u) {}
+              }
+
+              static Base anonymousClass() {
+                return new Base() {
+                  @Override
+                  public <@SuppressWarnings("NullAway") T> void nullableBound(T t) {}
+
+                  @Override
+                  // BUG: Diagnostic contains: Method type variable T has a @Nullable upper bound
+                  public <T extends @Nullable Object> void nonNullBound(T t) {}
+
+                  @Override
+                  public <@SuppressWarnings("NullAway") T, @SuppressWarnings("NullAway") U>
+                      void twoParams(T t, U u) {}
+                };
+              }
+            }
+            """)
+        .doTest();
+  }
+
+  @Test
+  public void suppressionAliasOnTypeParameter() {
+    // @SuppressWarnings on type parameters requires JDK 19+ (JDK-8280745).
+    Assume.assumeTrue(Runtime.version().feature() >= 19);
+    makeTestHelperWithArgs(
+            JSpecifyJavacConfig.withJSpecifyModeArgs(
+                List.of(
+                    "-XepOpt:NullAway:OnlyNullMarked=true",
+                    "-XepOpt:NullAway:SuppressionNameAliases=CustomNullAway")))
+        .addSourceLines(
+            "Test.java",
+            """
+            import org.jspecify.annotations.NullMarked;
+            import org.jspecify.annotations.Nullable;
+
+            @NullMarked
+            class Test {
+              interface NonNullBox<E> {}
+
+              interface Base {
+                <T extends @Nullable Object> void m(T t);
+              }
+
+              static class OverrideSuppressed implements Base {
+                @Override
+                public <@SuppressWarnings("CustomNullAway") T> void m(T t) {}
+              }
+
+              static class OverrideNotSuppressed implements Base {
+                @Override
+                // BUG: Diagnostic contains: Method type variable T has a non-null upper bound
+                public <@SuppressWarnings("OtherAlias") T> void m(T t) {}
+              }
+
+              static class SuppressedClassBound<
+                  @SuppressWarnings("CustomNullAway") T extends NonNullBox<@Nullable String>> {}
+
+              static class UnsuppressedClassBound<
+                  // BUG: Diagnostic contains: Generic type parameter cannot be @Nullable
+                  @SuppressWarnings("OtherAlias") T extends NonNullBox<@Nullable String>> {}
+
+              <@SuppressWarnings("CustomNullAway") T extends NonNullBox<@Nullable String>>
+                  void suppressedMethodBound(T t) {}
+
+              // BUG: Diagnostic contains: Generic type parameter cannot be @Nullable
+              <@SuppressWarnings("OtherAlias") T extends NonNullBox<@Nullable String>>
+                  void unsuppressedMethodBound(T t) {}
             }
             """)
         .doTest();
